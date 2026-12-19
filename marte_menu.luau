@@ -69,6 +69,14 @@ local espDistancia = 300
 local ESP_MIN, ESP_MAX, ESP_PASSO = 25, 2000, 50
 local espLinhas = {}
 
+local killAuraAtivo = false
+local killAuraAlcance = 25
+local KA_MIN, KA_MAX, KA_PASSO = 5, 150, 5
+local ultimoKillAura = 0
+local KA_COOLDOWN = 0.20
+
+local antiStunAtivo = false
+
 local blacklist = {}
 local timeAliados = {}
 
@@ -1018,6 +1026,46 @@ criarControleNumerico(
 	end
 )
 
+criarControleNumerico(
+	paginaMisc, 274,
+	"👽 KILL AURA: OFF", "👽 KILL AURA: ON",
+	killAuraAlcance, KA_MIN, KA_MAX, KA_PASSO,
+	function(ativo)
+		killAuraAtivo = ativo
+	end,
+	function(v)
+		killAuraAlcance = v
+	end
+)
+
+local botaoAntiStun = Instance.new("TextButton")
+botaoAntiStun.Size = UDim2.new(1, -24, 0, 34)
+botaoAntiStun.Position = UDim2.fromOffset(12, 320)
+botaoAntiStun.BackgroundColor3 = AZUL_FUNDO
+botaoAntiStun.BackgroundTransparency = 0.15
+botaoAntiStun.Text = "🤓 ANTI STUN: OFF"
+botaoAntiStun.TextColor3 = TEXTO_CLARO
+botaoAntiStun.Font = Enum.Font.GothamBold
+botaoAntiStun.TextSize = 12
+botaoAntiStun.AutoButtonColor = false
+botaoAntiStun.ZIndex = 2
+botaoAntiStun.Parent = paginaMisc
+Instance.new("UICorner", botaoAntiStun).CornerRadius = UDim.new(0, 8)
+local strokeAntiStun = Instance.new("UIStroke", botaoAntiStun)
+strokeAntiStun.Thickness = 1.5
+strokeAntiStun.Color = BORDA_NEUTRA
+strokeAntiStun.Transparency = 0.25
+
+botaoAntiStun.MouseButton1Click:Connect(function()
+	antiStunAtivo = not antiStunAtivo
+	botaoAntiStun.Text = antiStunAtivo and "🤓 ANTI STUN: ON" or "🤓 ANTI STUN: OFF"
+	TweenService:Create(botaoAntiStun, TweenInfo.new(0.2), {
+		BackgroundColor3 = antiStunAtivo and VERDE_NEON or AZUL_FUNDO,
+		TextColor3 = antiStunAtivo and TEXTO_ESCURO or TEXTO_CLARO,
+	}):Play()
+	strokeAntiStun.Color = antiStunAtivo and VERDE_NEON or BORDA_NEUTRA
+end)
+
 print("[Marte] botoes OK")
 
 ---------------------------------------------------------------------
@@ -1616,12 +1664,90 @@ local function executarDash()
 	root.AssemblyLinearVelocity = Vector3.new(dir.X * dashValor, velAtual.Y, dir.Z * dashValor)
 end
 
+local function executarKillAura(char)
+	local agora = os.clock()
+	if agora - ultimoKillAura < KA_COOLDOWN then return end
+
+	local tool = char and char:FindFirstChildOfClass("Tool")
+	if not tool then return end
+	local handle = tool:FindFirstChild("Handle") or tool:FindFirstChildWhichIsA("BasePart")
+	if not handle then return end
+
+	local ref = minhaPosicao()
+	local fonte = (modoLista == "npc") and cacheNPCs or cachePlayers
+	local melhorAlvoPart, melhorDist = nil, killAuraAlcance
+
+	for _, a in ipairs(fonte) do
+		local head = a.head
+		if head and head.Parent and alvoVivo(head) and alvoPermitido(a) then
+			local parte = head.Parent:FindFirstChild("HumanoidRootPart") or head
+			local d = (parte.Position - ref).Magnitude
+			if d <= melhorDist then
+				melhorAlvoPart = parte
+				melhorDist = d
+			end
+		end
+	end
+
+	if not melhorAlvoPart then return end
+	ultimoKillAura = agora
+
+	pcall(function()
+		tool:Activate()
+	end)
+	if typeof(firetouchinterest) == "function" then
+		pcall(function()
+			firetouchinterest(handle, melhorAlvoPart, 0)
+			firetouchinterest(handle, melhorAlvoPart, 1)
+		end)
+	end
+end
+
+local function aplicarAntiStun(hum, char)
+	if hum.PlatformStand then
+		hum.PlatformStand = false
+	end
+	if hum.Sit then
+		hum.Sit = false
+	end
+	local estado = hum:GetState()
+	if estado == Enum.HumanoidStateType.Physics
+		or estado == Enum.HumanoidStateType.Ragdoll
+		or estado == Enum.HumanoidStateType.FallingDown then
+		hum:ChangeState(Enum.HumanoidStateType.GettingUp)
+	end
+	if not velocidadeAtiva and hum.WalkSpeed < 16 then
+		hum.WalkSpeed = 16
+	end
+	if not puloAtivo and hum.JumpPower < 50 then
+		hum.JumpPower = 50
+	end
+	for _, obj in ipairs(char:GetDescendants()) do
+		if obj:IsA("BasePart") then
+			if obj.Anchored then
+				obj.Anchored = false
+			end
+		elseif obj:IsA("BodyVelocity") or obj:IsA("BodyPosition") or obj:IsA("LinearVelocity") or obj:IsA("AlignPosition") then
+			obj:Destroy()
+		elseif obj:IsA("Weld") or obj:IsA("WeldConstraint") or obj:IsA("RopeConstraint") then
+			local p0 = obj:IsA("RopeConstraint") and (obj.Attachment0 and obj.Attachment0.Parent) or obj.Part0
+			local p1 = obj:IsA("RopeConstraint") and (obj.Attachment1 and obj.Attachment1.Parent) or obj.Part1
+			if (p0 and not p0:IsDescendantOf(char)) or (p1 and not p1:IsDescendantOf(char)) then
+				obj:Destroy()
+			end
+		end
+	end
+end
+
 registrarConexao(RunService.RenderStepped:Connect(function(dt)
 	if descarregado then return end
 
-	-- Misc: Velocidade, Pulo e Girar
+	-- Misc: Velocidade, Pulo, Girar, Anti Stun e Kill Aura
 	local hum, char = getHumanoid()
 	if hum and hum.Health > 0 then
+		if antiStunAtivo and char then
+			aplicarAntiStun(hum, char)
+		end
 		if velocidadeAtiva and hum.WalkSpeed ~= velocidadeValor then
 			hum.WalkSpeed = velocidadeValor
 		end
@@ -1639,6 +1765,9 @@ registrarConexao(RunService.RenderStepped:Connect(function(dt)
 				hum.AutoRotate = false
 				root.CFrame = root.CFrame * CFrame.Angles(0, math.rad(girarValor * 60 * dt), 0)
 			end
+		end
+		if killAuraAtivo then
+			executarKillAura(char)
 		end
 	end
 
@@ -1674,6 +1803,8 @@ local function descarregarScript()
 	segurandoM2 = false
 	menuAberto = false
 	espAtivo = false
+	killAuraAtivo = false
+	antiStunAtivo = false
 	alvoSelecionado = nil
 
 	local hum = getHumanoid()
