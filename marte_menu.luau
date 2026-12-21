@@ -77,6 +77,18 @@ local KA_COOLDOWN = 0.20
 
 local antiStunAtivo = false
 
+local autoFugaAtivo = false
+local autoFugaPorcentagem = 30
+local FUGA_MIN, FUGA_MAX, FUGA_PASSO = 10, 80, 5
+local fugindoPorVida = false
+local posicaoAntesFuga = nil
+
+local keyValidada = false
+local keyExpiraEm = 0
+local SEGREDO_MARTE = "M4RT3_G3R4D0R_K3Y_2026_#9X7Q"
+local keyGui
+local keyStatus
+
 local blacklist = {}
 local timeAliados = {}
 
@@ -1066,6 +1078,28 @@ botaoAntiStun.MouseButton1Click:Connect(function()
 	strokeAntiStun.Color = antiStunAtivo and VERDE_NEON or BORDA_NEUTRA
 end)
 
+criarControleNumerico(
+	paginaMisc, 366,
+	"🛸 AUTO-FUGA (%): OFF", "🛸 AUTO-FUGA (%): ON",
+	autoFugaPorcentagem, FUGA_MIN, FUGA_MAX, FUGA_PASSO,
+	function(ativo)
+		autoFugaAtivo = ativo
+		if not ativo and fugindoPorVida then
+			fugindoPorVida = false
+			local _, char = getHumanoid()
+			local root = char and char:FindFirstChild("HumanoidRootPart")
+			if root and posicaoAntesFuga then
+				root.CFrame = posicaoAntesFuga
+				root.AssemblyLinearVelocity = Vector3.zero
+			end
+			posicaoAntesFuga = nil
+		end
+	end,
+	function(v)
+		autoFugaPorcentagem = v
+	end
+)
+
 print("[Marte] botoes OK")
 
 ---------------------------------------------------------------------
@@ -1739,12 +1773,61 @@ local function aplicarAntiStun(hum, char)
 	end
 end
 
-registrarConexao(RunService.RenderStepped:Connect(function(dt)
-	if descarregado then return end
+local function aplicarAutoFuga(hum, char)
+	local root = char and char:FindFirstChild("HumanoidRootPart")
+	if not root then return end
 
-	-- Misc: Velocidade, Pulo, Girar, Anti Stun e Kill Aura
+	local maxHp = math.max(hum.MaxHealth, 1)
+	local pct = (hum.Health / maxHp) * 100
+
+	if not fugindoPorVida then
+		if pct <= autoFugaPorcentagem then
+			posicaoAntesFuga = root.CFrame
+			fugindoPorVida = true
+			root.CFrame = posicaoAntesFuga + Vector3.new(0, 260, 0)
+			root.AssemblyLinearVelocity = Vector3.zero
+		end
+	else
+		local alvoRecuperacao = math.min(autoFugaPorcentagem + 25, 95)
+		if pct >= alvoRecuperacao then
+			fugindoPorVida = false
+			if posicaoAntesFuga then
+				root.CFrame = posicaoAntesFuga
+				root.AssemblyLinearVelocity = Vector3.zero
+				posicaoAntesFuga = nil
+			end
+		else
+			root.AssemblyLinearVelocity = Vector3.zero
+			if posicaoAntesFuga and root.Position.Y < posicaoAntesFuga.Position.Y + 200 then
+				root.CFrame = posicaoAntesFuga + Vector3.new(0, 260, 0)
+			end
+		end
+	end
+end
+
+registrarConexao(RunService.RenderStepped:Connect(function(dt)
+	if descarregado or not keyValidada then return end
+
+	if keyExpiraEm > 0 and os.time() > keyExpiraEm then
+		keyValidada = false
+		menuAberto = false
+		sincronizarVisibilidade()
+		if keyGui then
+			keyGui.Enabled = true
+			if keyStatus then
+				keyStatus.Text = "⏰ Sua key expirou! Gere uma nova."
+				keyStatus.TextColor3 = Color3.fromRGB(255, 110, 110)
+			end
+		end
+		return
+	end
+
+	-- Misc: Velocidade, Pulo, Girar, Anti Stun, Auto-Fuga e Kill Aura
 	local hum, char = getHumanoid()
 	if hum and hum.Health > 0 then
+		if autoFugaAtivo and char then
+			aplicarAutoFuga(hum, char)
+		end
 		if antiStunAtivo and char then
 			aplicarAntiStun(hum, char)
 		end
@@ -1805,6 +1888,9 @@ local function descarregarScript()
 	espAtivo = false
 	killAuraAtivo = false
 	antiStunAtivo = false
+	autoFugaAtivo = false
+	fugindoPorVida = false
+	posicaoAntesFuga = nil
 	alvoSelecionado = nil
 
 	local hum = getHumanoid()
@@ -1828,6 +1914,7 @@ local function descarregarScript()
 
 	if espGui then espGui:Destroy() end
 	if fovGui then fovGui:Destroy() end
+	if keyGui then keyGui:Destroy() end
 	if gui then gui:Destroy() end
 	print("[Marte] script descarregado")
 end
@@ -1835,10 +1922,180 @@ end
 botaoDescarregar.MouseButton1Click:Connect(descarregarScript)
 
 ---------------------------------------------------------------------
+-- Sistema de Key (somente keys do Gerador Marte)
+---------------------------------------------------------------------
+local function mul32(a, b)
+	local ah = bit32.rshift(a, 16)
+	local al = bit32.band(a, 0xFFFF)
+	local bh = bit32.rshift(b, 16)
+	local bl = bit32.band(b, 0xFFFF)
+	local low = al * bl
+	local mid = (ah * bl + al * bh) % 0x10000
+	return bit32.band(low + mid * 0x10000, 0xFFFFFFFF)
+end
+
+local function hash32(str, seed)
+	local h = bit32.band(seed, 0xFFFFFFFF)
+	for i = 1, #str do
+		h = bit32.bxor(h, string.byte(str, i))
+		h = mul32(h, 0x01000193)
+		h = bit32.lrotate(h, 7)
+	end
+	h = bit32.bxor(h, bit32.rshift(h, 16))
+	h = mul32(h, 0x85EBCA6B)
+	h = bit32.bxor(h, bit32.rshift(h, 13))
+	h = mul32(h, 0xC2B2AE35)
+	h = bit32.bxor(h, bit32.rshift(h, 16))
+	return string.format("%08X", h)
+end
+
+local function assinaturaKey(expiraHex, nomeUsuario)
+	local userLimpo = string.lower(string.gsub(nomeUsuario or "", "%s+", ""))
+	local payload = expiraHex .. ":" .. userLimpo .. ":" .. SEGREDO_MARTE
+	return hash32(payload, 0x811C9DC5) .. hash32(payload, 0x9E3779B9)
+end
+
+local function validarKey(texto)
+	local limpo = string.gsub(texto or "", "%s+", ""):upper()
+	local expiraHex, sigHex = string.match(limpo, "^MARTE%-(%x+)%-(%x+)$")
+	if not expiraHex or not sigHex then
+		return false, "Formato inválido! Use MARTE-XXXX-XXXX"
+	end
+	local esperada = assinaturaKey(expiraHex, player.Name)
+	if sigHex ~= esperada then
+		return false, "Key inválida ou não pertence ao usuário " .. player.Name .. "!"
+	end
+	local expiraTs = tonumber(expiraHex, 16)
+	if not expiraTs then
+		return false, "Timestamp inválido!"
+	end
+	local agora = os.time()
+	if agora > expiraTs then
+		return false, "Key expirada! Gere uma nova no Gerador."
+	end
+	return true, expiraTs
+end
+
+keyGui = Instance.new("ScreenGui")
+keyGui.Name = "MarteKeySystem"
+keyGui.ResetOnSpawn = false
+keyGui.DisplayOrder = 10
+keyGui.Enabled = true
+keyGui.Parent = player:WaitForChild("PlayerGui")
+
+local keyFrame = Instance.new("Frame")
+keyFrame.Size = UDim2.fromOffset(300, 232)
+keyFrame.Position = UDim2.new(0.5, -150, 0.5, -116)
+keyFrame.BackgroundColor3 = Color3.new(1, 1, 1)
+keyFrame.BackgroundTransparency = 0.1
+keyFrame.BorderSizePixel = 0
+keyFrame.Active = true
+keyFrame.Draggable = true
+keyFrame.Parent = keyGui
+Instance.new("UICorner", keyFrame).CornerRadius = UDim.new(0, 14)
+
+local keyGrad = Instance.new("UIGradient", keyFrame)
+keyGrad.Color = ColorSequence.new(Color3.fromRGB(10, 48, 38), Color3.fromRGB(8, 22, 54))
+keyGrad.Rotation = 90
+
+local keyBorda = Instance.new("UIStroke", keyFrame)
+keyBorda.Thickness = 2.5
+keyBorda.Color = VERDE_NEON
+
+local keyTitulo = Instance.new("TextLabel")
+keyTitulo.Size = UDim2.new(1, 0, 0, 34)
+keyTitulo.BackgroundTransparency = 1
+keyTitulo.Text = "🛸 MARTE MENU - KEY 👽"
+keyTitulo.TextColor3 = VERDE_NEON
+keyTitulo.Font = Enum.Font.GothamBlack
+keyTitulo.TextSize = 16
+keyTitulo.Parent = keyFrame
+
+local keyUserLabel = Instance.new("TextLabel")
+keyUserLabel.Size = UDim2.new(1, -24, 0, 20)
+keyUserLabel.Position = UDim2.fromOffset(12, 34)
+keyUserLabel.BackgroundTransparency = 1
+keyUserLabel.Text = "👽 Usuário: " .. player.Name
+keyUserLabel.TextColor3 = AZUL_NEON
+keyUserLabel.Font = Enum.Font.GothamBold
+keyUserLabel.TextSize = 12
+keyUserLabel.Parent = keyFrame
+
+keyStatus = Instance.new("TextLabel")
+keyStatus.Size = UDim2.new(1, -24, 0, 26)
+keyStatus.Position = UDim2.fromOffset(12, 56)
+keyStatus.BackgroundTransparency = 1
+keyStatus.Text = "🤓 Key exclusiva para este usuário"
+keyStatus.TextColor3 = TEXTO_CLARO
+keyStatus.Font = Enum.Font.Gotham
+keyStatus.TextSize = 11
+keyStatus.TextWrapped = true
+keyStatus.Parent = keyFrame
+
+local keyInput = Instance.new("TextBox")
+keyInput.Size = UDim2.new(1, -24, 0, 36)
+keyInput.Position = UDim2.fromOffset(12, 88)
+keyInput.BackgroundColor3 = FUNDO_ESCURO
+keyInput.BackgroundTransparency = 0.15
+keyInput.PlaceholderText = "MARTE-XXXXXXXX-XXXXXXXXXXXXXXXX"
+keyInput.Text = ""
+keyInput.TextColor3 = TEXTO_CLARO
+keyInput.PlaceholderColor3 = Color3.fromRGB(120, 165, 180)
+keyInput.Font = Enum.Font.GothamBold
+keyInput.TextSize = 12
+keyInput.ClearTextOnFocus = false
+keyInput.Parent = keyFrame
+Instance.new("UICorner", keyInput).CornerRadius = UDim.new(0, 8)
+local keyInputStroke = Instance.new("UIStroke", keyInput)
+keyInputStroke.Thickness = 1.5
+keyInputStroke.Color = AZUL_NEON
+
+local btnValidarKey = Instance.new("TextButton")
+btnValidarKey.Size = UDim2.new(1, -24, 0, 34)
+btnValidarKey.Position = UDim2.fromOffset(12, 134)
+btnValidarKey.BackgroundColor3 = VERDE_NEON
+btnValidarKey.Text = "🛸 VALIDAR KEY"
+btnValidarKey.TextColor3 = TEXTO_ESCURO
+btnValidarKey.Font = Enum.Font.GothamBlack
+btnValidarKey.TextSize = 13
+btnValidarKey.AutoButtonColor = false
+btnValidarKey.Parent = keyFrame
+Instance.new("UICorner", btnValidarKey).CornerRadius = UDim.new(0, 8)
+
+local btnFecharKey = Instance.new("TextButton")
+btnFecharKey.Size = UDim2.new(1, -24, 0, 28)
+btnFecharKey.Position = UDim2.fromOffset(12, 178)
+btnFecharKey.BackgroundColor3 = VERMELHO
+btnFecharKey.Text = "👾 DESCARREGAR"
+btnFecharKey.TextColor3 = TEXTO_CLARO
+btnFecharKey.Font = Enum.Font.GothamBold
+btnFecharKey.TextSize = 12
+btnFecharKey.AutoButtonColor = false
+btnFecharKey.Parent = keyFrame
+Instance.new("UICorner", btnFecharKey).CornerRadius = UDim.new(0, 8)
+
+btnFecharKey.MouseButton1Click:Connect(descarregarScript)
+
+btnValidarKey.MouseButton1Click:Connect(function()
+	local ok, resultado = validarKey(keyInput.Text)
+	if ok then
+		keyValidada = true
+		keyExpiraEm = resultado
+		keyGui.Enabled = false
+		local restante = math.max(0, resultado - os.time())
+		print(string.format("[Marte] Key validada para %s! Expira em %d minutos.", player.Name, math.floor(restante / 60)))
+		abrirMenu()
+	else
+		keyStatus.Text = "❌ " .. tostring(resultado)
+		keyStatus.TextColor3 = Color3.fromRGB(255, 110, 110)
+	end
+end)
+
+---------------------------------------------------------------------
 -- Insert abre/fecha menu | F2 Stream Spoof | Q Dash | M2 ativa o aim
 ---------------------------------------------------------------------
 registrarConexao(UserInputService.InputBegan:Connect(function(input, gameProcessed)
-	if descarregado then return end
+	if descarregado or not keyValidada then return end
 	if input.UserInputType == Enum.UserInputType.MouseButton2 then
 		if not gameProcessed then
 			segurandoM2 = true
