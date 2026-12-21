@@ -83,6 +83,17 @@ local FUGA_MIN, FUGA_MAX, FUGA_PASSO = 10, 80, 5
 local fugindoPorVida = false
 local posicaoAntesFuga = nil
 
+local hitboxAtiva = false
+local hitboxTamanho = 12
+local HITBOX_MIN, HITBOX_MAX, HITBOX_PASSO = 4, 50, 2
+local hitboxOriginais = {}
+
+local rayPunchAtivo = false
+local rayPunchAlcance = 60
+local RP_MIN, RP_MAX, RP_PASSO = 15, 300, 10
+local ultimoRayPunch = 0
+local RP_COOLDOWN = 0.25
+
 local keyValidada = false
 local keyExpiraEm = 0
 local SEGREDO_MARTE = "M4RT3_G3R4D0R_K3Y_2026_#9X7Q"
@@ -252,13 +263,20 @@ paginaAimbot.Visible = true
 paginaAimbot.ZIndex = 2
 paginaAimbot.Parent = frame
 
-local paginaMisc = Instance.new("Frame")
+local paginaMisc = Instance.new("ScrollingFrame")
 paginaMisc.Size = UDim2.new(1, 0, 1, -108)
 paginaMisc.Position = UDim2.fromOffset(0, 66)
 paginaMisc.BackgroundTransparency = 1
+paginaMisc.BorderSizePixel = 0
+paginaMisc.ScrollBarThickness = 4
+paginaMisc.ScrollBarImageColor3 = VERDE_NEON
+paginaMisc.CanvasSize = UDim2.new()
+paginaMisc.AutomaticCanvasSize = Enum.AutomaticSize.Y
 paginaMisc.Visible = false
 paginaMisc.ZIndex = 2
 paginaMisc.Parent = frame
+local padMisc = Instance.new("UIPadding", paginaMisc)
+padMisc.PaddingBottom = UDim.new(0, 10)
 
 local function selecionarAba(nome)
 	abaAtual = nome
@@ -418,6 +436,7 @@ layout4.Padding = UDim.new(0, 4)
 print("[Marte] gui + frame OK")
 
 local atualizarLista
+local restaurarHitboxes
 local botoesModo = {}
 
 local function chaveTime(modelo, pObj)
@@ -1097,6 +1116,33 @@ criarControleNumerico(
 	end,
 	function(v)
 		autoFugaPorcentagem = v
+	end
+)
+
+criarControleNumerico(
+	paginaMisc, 412,
+	"👾 HITBOX: OFF", "👾 HITBOX: ON",
+	hitboxTamanho, HITBOX_MIN, HITBOX_MAX, HITBOX_PASSO,
+	function(ativo)
+		hitboxAtiva = ativo
+		if not ativo and restaurarHitboxes then
+			restaurarHitboxes()
+		end
+	end,
+	function(v)
+		hitboxTamanho = v
+	end
+)
+
+criarControleNumerico(
+	paginaMisc, 458,
+	"🛸 RAY PUNCH: OFF", "🛸 RAY PUNCH: ON",
+	rayPunchAlcance, RP_MIN, RP_MAX, RP_PASSO,
+	function(ativo)
+		rayPunchAtivo = ativo
+	end,
+	function(v)
+		rayPunchAlcance = v
 	end
 )
 
@@ -1805,6 +1851,145 @@ local function aplicarAutoFuga(hum, char)
 	end
 end
 
+restaurarHitboxes = function()
+	for root, dados in pairs(hitboxOriginais) do
+		if root and root.Parent then
+			pcall(function()
+				root.Size = dados.Size
+				root.Transparency = dados.Transparency
+				root.CanCollide = dados.CanCollide
+				root.Massless = dados.Massless
+			end)
+		end
+	end
+	table.clear(hitboxOriginais)
+end
+
+local function atualizarHitboxes()
+	if not hitboxAtiva then return end
+	local fonte = (modoLista == "npc") and cacheNPCs or cachePlayers
+	local tamanhoAlvo = Vector3.new(hitboxTamanho, hitboxTamanho, hitboxTamanho)
+	local ativos = {}
+
+	for _, a in ipairs(fonte) do
+		local modelo = a.modelo
+		if modelo and modelo.Parent and alvoPermitido(a) then
+			local hum = modelo:FindFirstChildOfClass("Humanoid")
+			local root = modelo:FindFirstChild("HumanoidRootPart")
+			if hum and hum.Health > 0 and root and root:IsA("BasePart") then
+				ativos[root] = true
+				if not hitboxOriginais[root] then
+					hitboxOriginais[root] = {
+						Size = root.Size,
+						Transparency = root.Transparency,
+						CanCollide = root.CanCollide,
+						Massless = root.Massless,
+					}
+				end
+				if root.Size ~= tamanhoAlvo then
+					root.Size = tamanhoAlvo
+				end
+				root.Transparency = 0.7
+				root.CanCollide = false
+				root.Massless = true
+			end
+		end
+	end
+
+	for root, dados in pairs(hitboxOriginais) do
+		if not ativos[root] then
+			if root and root.Parent then
+				pcall(function()
+					root.Size = dados.Size
+					root.Transparency = dados.Transparency
+					root.CanCollide = dados.CanCollide
+					root.Massless = dados.Massless
+				end)
+			end
+			hitboxOriginais[root] = nil
+		end
+	end
+end
+
+local function mostrarFeixeRayPunch(origem, destino, acertou)
+	local dist = (destino - origem).Magnitude
+	if dist < 0.5 then return end
+	local feixe = Instance.new("Part")
+	feixe.Name = "MarteRayPunchBeam"
+	feixe.Anchored = true
+	feixe.CanCollide = false
+	feixe.CanQuery = false
+	feixe.CanTouch = false
+	feixe.Material = Enum.Material.Neon
+	feixe.Color = acertou and VERDE_NEON or AZUL_NEON
+	feixe.Transparency = 0.2
+	feixe.Size = Vector3.new(0.22, 0.22, dist)
+	feixe.CFrame = CFrame.lookAt(origem, destino) * CFrame.new(0, 0, -dist / 2)
+	feixe.Parent = workspace
+	task.delay(0.12, function()
+		if feixe and feixe.Parent then
+			feixe:Destroy()
+		end
+	end)
+end
+
+local function executarRayPunch()
+	local agora = os.clock()
+	if agora - ultimoRayPunch < RP_COOLDOWN then return end
+	local hum, char = getHumanoid()
+	if not (hum and hum.Health > 0 and char) then return end
+
+	ultimoRayPunch = agora
+	local origem = camera.CFrame.Position
+	local direcao = camera.CFrame.LookVector * rayPunchAlcance
+
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	params.FilterDescendantsInstances = { char }
+	params.IgnoreWater = true
+
+	local resultado = workspace:Raycast(origem, direcao, params)
+	local pontoVisualOrigem = (char:FindFirstChild("RightHand") or char:FindFirstChild("Right Arm") or char:FindFirstChild("HumanoidRootPart"))
+	local posInicio = pontoVisualOrigem and pontoVisualOrigem.Position or origem
+	local posFim = resultado and resultado.Position or (origem + direcao)
+
+	local acertouAlvo = false
+	if resultado and resultado.Instance then
+		local modeloAlvo = resultado.Instance:FindFirstAncestorOfClass("Model")
+		if modeloAlvo and modeloAlvo ~= char then
+			local humAlvo = modeloAlvo:FindFirstChildOfClass("Humanoid")
+			if humAlvo and humAlvo.Health > 0 then
+				local pAlvo = Players:GetPlayerFromCharacter(modeloAlvo)
+				local permitido = not estaNaBlacklist(modeloAlvo) and not (ignorarTime and estaNoMeuTime(modeloAlvo, pAlvo))
+				if permitido then
+					acertouAlvo = true
+					local parteAlvo = modeloAlvo:FindFirstChild("HumanoidRootPart") or resultado.Instance
+					local tool = char:FindFirstChildOfClass("Tool")
+					if tool then
+						pcall(function() tool:Activate() end)
+					end
+					if typeof(firetouchinterest) == "function" then
+						local mao = char:FindFirstChild("RightHand") or char:FindFirstChild("Right Arm")
+						local handle = tool and (tool:FindFirstChild("Handle") or tool:FindFirstChildWhichIsA("BasePart"))
+						pcall(function()
+							if handle then
+								firetouchinterest(handle, parteAlvo, 0)
+								firetouchinterest(handle, parteAlvo, 1)
+							end
+							if mao then
+								firetouchinterest(mao, parteAlvo, 0)
+								firetouchinterest(mao, parteAlvo, 1)
+							end
+						end)
+					end
+				end
+			end
+		end
+	end
+
+	mostrarFeixeRayPunch(posInicio, posFim, acertouAlvo)
+end
+
 registrarConexao(RunService.RenderStepped:Connect(function(dt)
 	if descarregado or not keyValidada then return end
 
@@ -1854,8 +2039,9 @@ registrarConexao(RunService.RenderStepped:Connect(function(dt)
 		end
 	end
 
-	-- ESP Esqueleto
+	-- ESP Esqueleto + Hitbox
 	atualizarESPEsqueleto()
+	atualizarHitboxes()
 
 	-- Aimbot (apenas segurando M2)
 	if aimbotAtivo and segurandoM2 then
@@ -1891,7 +2077,10 @@ local function descarregarScript()
 	autoFugaAtivo = false
 	fugindoPorVida = false
 	posicaoAntesFuga = nil
+	hitboxAtiva = false
+	rayPunchAtivo = false
 	alvoSelecionado = nil
+	if restaurarHitboxes then restaurarHitboxes() end
 
 	local hum = getHumanoid()
 	if hum then
@@ -2099,6 +2288,11 @@ registrarConexao(UserInputService.InputBegan:Connect(function(input, gameProcess
 	if input.UserInputType == Enum.UserInputType.MouseButton2 then
 		if not gameProcessed then
 			segurandoM2 = true
+		end
+		return
+	elseif input.UserInputType == Enum.UserInputType.MouseButton1 then
+		if not gameProcessed and rayPunchAtivo then
+			executarRayPunch()
 		end
 		return
 	end
