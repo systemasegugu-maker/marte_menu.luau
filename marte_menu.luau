@@ -80,6 +80,8 @@ local antiStunAtivo = false
 local autoFugaAtivo = false
 local autoFugaPorcentagem = 30
 local FUGA_MIN, FUGA_MAX, FUGA_PASSO = 10, 80, 5
+local autoFugaAltura = 260
+local ALTURA_MIN, ALTURA_MAX, ALTURA_PASSO = 50, 1500, 25
 local fugindoPorVida = false
 local posicaoAntesFuga = nil
 
@@ -1119,8 +1121,100 @@ criarControleNumerico(
 	end
 )
 
+-- Linha de ajuste de Altura do Auto-Fuga
+do
+	local rowAlt = Instance.new("Frame")
+	rowAlt.Size = UDim2.new(1, -24, 0, 34)
+	rowAlt.Position = UDim2.fromOffset(12, 412)
+	rowAlt.BackgroundTransparency = 1
+	rowAlt.ZIndex = 2
+	rowAlt.Parent = paginaMisc
+	local rlAlt = Instance.new("UIListLayout", rowAlt)
+	rlAlt.FillDirection = Enum.FillDirection.Horizontal
+	rlAlt.HorizontalAlignment = Enum.HorizontalAlignment.Center
+	rlAlt.Padding = UDim.new(0, 4)
+
+	local lblAlt = Instance.new("TextLabel")
+	lblAlt.Size = UDim2.new(0.52, -3, 1, 0)
+	lblAlt.BackgroundColor3 = AZUL_FUNDO
+	lblAlt.BackgroundTransparency = 0.15
+	lblAlt.Text = "🛸 ALTURA FUGA (m)"
+	lblAlt.TextColor3 = TEXTO_CLARO
+	lblAlt.Font = Enum.Font.GothamBold
+	lblAlt.TextSize = 11
+	lblAlt.ZIndex = 2
+	lblAlt.Parent = rowAlt
+	Instance.new("UICorner", lblAlt).CornerRadius = UDim.new(0, 8)
+	local sLblAlt = Instance.new("UIStroke", lblAlt)
+	sLblAlt.Thickness = 1.5
+	sLblAlt.Color = BORDA_NEUTRA
+	sLblAlt.Transparency = 0.25
+
+	local btnMenosAlt = Instance.new("TextButton")
+	btnMenosAlt.Size = UDim2.new(0.14, -3, 1, 0)
+	btnMenosAlt.BackgroundColor3 = AZUL_FUNDO
+	btnMenosAlt.BackgroundTransparency = 0.15
+	btnMenosAlt.Text = "-"
+	btnMenosAlt.TextColor3 = TEXTO_CLARO
+	btnMenosAlt.Font = Enum.Font.GothamBlack
+	btnMenosAlt.TextSize = 15
+	btnMenosAlt.AutoButtonColor = false
+	btnMenosAlt.ZIndex = 2
+	btnMenosAlt.Parent = rowAlt
+	Instance.new("UICorner", btnMenosAlt).CornerRadius = UDim.new(0, 8)
+	local sMenosAlt = Instance.new("UIStroke", btnMenosAlt)
+	sMenosAlt.Thickness = 1.5
+	sMenosAlt.Color = BORDA_NEUTRA
+	sMenosAlt.Transparency = 0.25
+
+	local caixaAlt = Instance.new("TextBox")
+	caixaAlt.Size = UDim2.new(0.20, -3, 1, 0)
+	caixaAlt.BackgroundColor3 = FUNDO_ESCURO
+	caixaAlt.BackgroundTransparency = 0.2
+	caixaAlt.Text = tostring(autoFugaAltura)
+	caixaAlt.TextColor3 = TEXTO_CLARO
+	caixaAlt.Font = Enum.Font.GothamBold
+	caixaAlt.TextSize = 12
+	caixaAlt.ClearTextOnFocus = false
+	caixaAlt.ZIndex = 2
+	caixaAlt.Parent = rowAlt
+	Instance.new("UICorner", caixaAlt).CornerRadius = UDim.new(0, 8)
+	local sCaixaAlt = Instance.new("UIStroke", caixaAlt)
+	sCaixaAlt.Thickness = 1.5
+	sCaixaAlt.Color = BORDA_NEUTRA
+	sCaixaAlt.Transparency = 0.25
+
+	local btnMaisAlt = Instance.new("TextButton")
+	btnMaisAlt.Size = UDim2.new(0.14, -3, 1, 0)
+	btnMaisAlt.BackgroundColor3 = AZUL_FUNDO
+	btnMaisAlt.BackgroundTransparency = 0.15
+	btnMaisAlt.Text = "+"
+	btnMaisAlt.TextColor3 = TEXTO_CLARO
+	btnMaisAlt.Font = Enum.Font.GothamBlack
+	btnMaisAlt.TextSize = 15
+	btnMaisAlt.AutoButtonColor = false
+	btnMaisAlt.ZIndex = 2
+	btnMaisAlt.Parent = rowAlt
+	Instance.new("UICorner", btnMaisAlt).CornerRadius = UDim.new(0, 8)
+	local sMaisAlt = Instance.new("UIStroke", btnMaisAlt)
+	sMaisAlt.Thickness = 1.5
+	sMaisAlt.Color = BORDA_NEUTRA
+	sMaisAlt.Transparency = 0.25
+
+	local function setAlt(v)
+		autoFugaAltura = math.clamp(math.round(v), ALTURA_MIN, ALTURA_MAX)
+		caixaAlt.Text = tostring(autoFugaAltura)
+	end
+	btnMenosAlt.MouseButton1Click:Connect(function() setAlt(autoFugaAltura - ALTURA_PASSO) end)
+	btnMaisAlt.MouseButton1Click:Connect(function() setAlt(autoFugaAltura + ALTURA_PASSO) end)
+	caixaAlt.FocusLost:Connect(function()
+		local n = tonumber(caixaAlt.Text)
+		if n then setAlt(n) else caixaAlt.Text = tostring(autoFugaAltura) end
+	end)
+end
+
 criarControleNumerico(
-	paginaMisc, 412,
+	paginaMisc, 458,
 	"👾 HITBOX: OFF", "👾 HITBOX: ON",
 	hitboxTamanho, HITBOX_MIN, HITBOX_MAX, HITBOX_PASSO,
 	function(ativo)
@@ -1135,7 +1229,7 @@ criarControleNumerico(
 )
 
 criarControleNumerico(
-	paginaMisc, 458,
+	paginaMisc, 504,
 	"🛸 RAY PUNCH: OFF", "🛸 RAY PUNCH: ON",
 	rayPunchAlcance, RP_MIN, RP_MAX, RP_PASSO,
 	function(ativo)
@@ -1744,18 +1838,54 @@ local function executarDash()
 	root.AssemblyLinearVelocity = Vector3.new(dir.X * dashValor, velAtual.Y, dir.Z * dashValor)
 end
 
+local function dispararGolpe(char, modeloAlvo)
+	if not (char and modeloAlvo) then return end
+	local tool = char:FindFirstChildOfClass("Tool")
+	if tool then
+		pcall(function()
+			tool:Activate()
+		end)
+	end
+
+	if typeof(firetouchinterest) == "function" then
+		local atacantes = {}
+		if tool then
+			local handle = tool:FindFirstChild("Handle") or tool:FindFirstChildWhichIsA("BasePart")
+			if handle then table.insert(atacantes, handle) end
+		end
+		for _, nomeParte in ipairs({ "RightHand", "Right Arm", "LeftHand", "Left Arm", "HumanoidRootPart" }) do
+			local p = char:FindFirstChild(nomeParte)
+			if p and p:IsA("BasePart") then
+				table.insert(atacantes, p)
+			end
+		end
+
+		local alvosPart = {}
+		for _, nomeAlvo in ipairs({ "HumanoidRootPart", "UpperTorso", "Torso", "Head" }) do
+			local p = modeloAlvo:FindFirstChild(nomeAlvo)
+			if p and p:IsA("BasePart") then
+				table.insert(alvosPart, p)
+			end
+		end
+
+		pcall(function()
+			for _, atk in ipairs(atacantes) do
+				for _, tgt in ipairs(alvosPart) do
+					firetouchinterest(atk, tgt, 0)
+					firetouchinterest(atk, tgt, 1)
+				end
+			end
+		end)
+	end
+end
+
 local function executarKillAura(char)
 	local agora = os.clock()
 	if agora - ultimoKillAura < KA_COOLDOWN then return end
 
-	local tool = char and char:FindFirstChildOfClass("Tool")
-	if not tool then return end
-	local handle = tool:FindFirstChild("Handle") or tool:FindFirstChildWhichIsA("BasePart")
-	if not handle then return end
-
 	local ref = minhaPosicao()
 	local fonte = (modoLista == "npc") and cacheNPCs or cachePlayers
-	local melhorAlvoPart, melhorDist = nil, killAuraAlcance
+	local melhorModelo, melhorDist = nil, killAuraAlcance
 
 	for _, a in ipairs(fonte) do
 		local head = a.head
@@ -1763,24 +1893,15 @@ local function executarKillAura(char)
 			local parte = head.Parent:FindFirstChild("HumanoidRootPart") or head
 			local d = (parte.Position - ref).Magnitude
 			if d <= melhorDist then
-				melhorAlvoPart = parte
+				melhorModelo = head.Parent
 				melhorDist = d
 			end
 		end
 	end
 
-	if not melhorAlvoPart then return end
+	if not melhorModelo then return end
 	ultimoKillAura = agora
-
-	pcall(function()
-		tool:Activate()
-	end)
-	if typeof(firetouchinterest) == "function" then
-		pcall(function()
-			firetouchinterest(handle, melhorAlvoPart, 0)
-			firetouchinterest(handle, melhorAlvoPart, 1)
-		end)
-	end
+	dispararGolpe(char, melhorModelo)
 end
 
 local function aplicarAntiStun(hum, char)
@@ -1830,7 +1951,7 @@ local function aplicarAutoFuga(hum, char)
 		if pct <= autoFugaPorcentagem then
 			posicaoAntesFuga = root.CFrame
 			fugindoPorVida = true
-			root.CFrame = posicaoAntesFuga + Vector3.new(0, 260, 0)
+			root.CFrame = posicaoAntesFuga + Vector3.new(0, autoFugaAltura, 0)
 			root.AssemblyLinearVelocity = Vector3.zero
 		end
 	else
@@ -1844,8 +1965,8 @@ local function aplicarAutoFuga(hum, char)
 			end
 		else
 			root.AssemblyLinearVelocity = Vector3.zero
-			if posicaoAntesFuga and root.Position.Y < posicaoAntesFuga.Position.Y + 200 then
-				root.CFrame = posicaoAntesFuga + Vector3.new(0, 260, 0)
+			if posicaoAntesFuga and root.Position.Y < posicaoAntesFuga.Position.Y + math.max(autoFugaAltura - 40, 20) then
+				root.CFrame = posicaoAntesFuga + Vector3.new(0, autoFugaAltura, 0)
 			end
 		end
 	end
@@ -1937,20 +2058,23 @@ local function executarRayPunch()
 	local agora = os.clock()
 	if agora - ultimoRayPunch < RP_COOLDOWN then return end
 	local hum, char = getHumanoid()
-	if not (hum and hum.Health > 0 and char) then return end
+	local myRoot = char and char:FindFirstChild("HumanoidRootPart")
+	if not (hum and hum.Health > 0 and char and myRoot) then return end
 
 	ultimoRayPunch = agora
-	local origem = camera.CFrame.Position
-	local direcao = camera.CFrame.LookVector * rayPunchAlcance
+	local mousePos = UserInputService:GetMouseLocation()
+	local raio = camera:ViewportPointToRay(mousePos.X, mousePos.Y)
+	local origem = raio.Origin
+	local direcao = raio.Direction * rayPunchAlcance
 
 	local params = RaycastParams.new()
 	params.FilterType = Enum.RaycastFilterType.Exclude
 	params.FilterDescendantsInstances = { char }
 	params.IgnoreWater = true
 
-	local resultado = workspace:Raycast(origem, direcao, params)
-	local pontoVisualOrigem = (char:FindFirstChild("RightHand") or char:FindFirstChild("Right Arm") or char:FindFirstChild("HumanoidRootPart"))
-	local posInicio = pontoVisualOrigem and pontoVisualOrigem.Position or origem
+	local resultado = workspace:Spherecast(origem, 2.5, direcao, params) or workspace:Raycast(origem, direcao, params)
+	local pontoVisualOrigem = (char:FindFirstChild("RightHand") or char:FindFirstChild("Right Arm") or myRoot)
+	local posInicio = pontoVisualOrigem.Position
 	local posFim = resultado and resultado.Position or (origem + direcao)
 
 	local acertouAlvo = false
@@ -1964,24 +2088,15 @@ local function executarRayPunch()
 				if permitido then
 					acertouAlvo = true
 					local parteAlvo = modeloAlvo:FindFirstChild("HumanoidRootPart") or resultado.Instance
-					local tool = char:FindFirstChildOfClass("Tool")
-					if tool then
-						pcall(function() tool:Activate() end)
-					end
-					if typeof(firetouchinterest) == "function" then
-						local mao = char:FindFirstChild("RightHand") or char:FindFirstChild("Right Arm")
-						local handle = tool and (tool:FindFirstChild("Handle") or tool:FindFirstChildWhichIsA("BasePart"))
-						pcall(function()
-							if handle then
-								firetouchinterest(handle, parteAlvo, 0)
-								firetouchinterest(handle, parteAlvo, 1)
-							end
-							if mao then
-								firetouchinterest(mao, parteAlvo, 0)
-								firetouchinterest(mao, parteAlvo, 1)
-							end
-						end)
-					end
+					local posOriginal = myRoot.CFrame
+					myRoot.CFrame = parteAlvo.CFrame * CFrame.new(0, 0, 2.5)
+					dispararGolpe(char, modeloAlvo)
+					task.delay(0.05, function()
+						if myRoot and myRoot.Parent and not fugindoPorVida then
+							myRoot.CFrame = posOriginal
+							myRoot.AssemblyLinearVelocity = Vector3.zero
+						end
+					end)
 				end
 			end
 		end
